@@ -1,4 +1,5 @@
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient, Role } from '@prisma/client';
+import * as bcrypt from 'bcrypt';
 
 const prisma = new PrismaClient();
 
@@ -185,6 +186,42 @@ async function main() {
 
       insertedCount++;
     }
+
+  // Create or update the librarian account
+  const librarianName = process.env.LIBRARIAN_NAME;
+  const librarianEmail = process.env.LIBRARIAN_EMAIL?.toLowerCase();
+  const librarianPassword = process.env.LIBRARIAN_PASSWORD;
+
+  // Check that all librarian environment variables are available
+  if (!librarianName || !librarianEmail || !librarianPassword) {
+    throw new Error(
+      'Missing librarian environment variables. Check LIBRARIAN_NAME, LIBRARIAN_EMAIL and LIBRARIAN_PASSWORD in your .env file.',
+    );
+  }
+
+  // Hash the password before storing it in the database
+  const hashedPassword = await bcrypt.hash(librarianPassword, 10);
+
+  // Create the librarian if the email does not exist.
+  // If the email already exists, update the account details.
+  const librarian = await prisma.user.upsert({
+    where: {
+      email: librarianEmail,
+    },
+    update: {
+      name: librarianName,
+      password: hashedPassword,
+      role: Role.LIBRARIAN,
+    },
+    create: {
+      name: librarianName,
+      email: librarianEmail,
+      password: hashedPassword,
+      role: Role.LIBRARIAN,
+    },
+  });
+
+  console.log(`Librarian account ready: ${librarian.email}`);
 
     console.log('Database seeding completed.');
     console.log(`Genres created or confirmed: ${genres.length}`);
